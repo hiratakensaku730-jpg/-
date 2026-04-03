@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ドリンク原価・売価シート</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Yu Gothic", sans-serif; background: #f5f4f0; color: #1a1a1a; font-size: 14px; }
+  .header { background: #1a1a1a; color: #fff; padding: 16px 20px; }
+  .header h1 { font-size: 16px; font-weight: 500; }
+  .header p { font-size: 12px; color: #999; margin-top: 4px; }
+  .controls { padding: 12px 16px; background: #fff; border-bottom: 0.5px solid #e0e0e0; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; position: sticky; top: 0; z-index: 10; }
+  .controls input { flex: 1; min-width: 140px; padding: 7px 10px; border: 0.5px solid #ccc; border-radius: 8px; font-size: 13px; outline: none; }
+  .controls input:focus { border-color: #888; }
+  .controls select { padding: 7px 10px; border: 0.5px solid #ccc; border-radius: 8px; font-size: 13px; background: #fff; outline: none; cursor: pointer; }
+  .cats { padding: 10px 16px; background: #fff; border-bottom: 0.5px solid #e0e0e0; display: flex; flex-wrap: wrap; gap: 6px; }
+  .cat-btn { font-size: 12px; padding: 4px 12px; border-radius: 8px; border: 0.5px solid #ccc; background: transparent; color: #555; cursor: pointer; transition: all 0.15s; }
+  .cat-btn.active { background: #1a1a1a; color: #fff; border-color: #1a1a1a; }
+  .count { padding: 8px 16px; font-size: 12px; color: #888; background: #f5f4f0; }
+  .list { padding: 8px 12px; display: flex; flex-direction: column; gap: 6px; }
+  .card { background: #fff; border-radius: 10px; border: 0.5px solid #e0e0e0; overflow: hidden; }
+  .card-head { padding: 10px 14px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; cursor: pointer; user-select: none; }
+  .card-head:hover { background: #fafafa; }
+  .badge { font-size: 11px; padding: 2px 8px; border-radius: 6px; white-space: nowrap; font-weight: 500; }
+  .name { flex: 1; font-size: 13px; font-weight: 500; min-width: 120px; }
+  .prices { display: flex; gap: 14px; align-items: baseline; }
+  .price-cost { font-size: 12px; color: #888; }
+  .price-cost b { font-size: 13px; color: #555; font-weight: 500; }
+  .price-sell { font-size: 12px; color: #888; }
+  .price-sell b { font-size: 16px; color: #1a1a1a; font-weight: 500; }
+  .arrow { font-size: 11px; color: #aaa; }
+  .detail { border-top: 0.5px solid #ececec; background: #fafaf8; padding: 12px 14px; display: none; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 8px 18px; }
+  .detail.open { display: grid; }
+  .detail-row { }
+  .detail-row.wide { grid-column: 1 / -1; }
+  .detail-label { font-size: 11px; color: #aaa; margin-bottom: 2px; }
+  .detail-val { font-size: 13px; color: #333; }
+  .highlight { color: #c0392b; font-weight: 500; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>ドリンク原価・売価シート</h1>
+  <p>1Shot = 30ml換算 ／ クリックで詳細展開</p>
+</div>
+
+<div class="controls">
+  <input type="text" id="search" placeholder="商品名・フレーバーで検索…" oninput="render()">
+  <select id="sortSel" onchange="render()">
+    <option value="default">並び順: デフォルト</option>
+    <option value="price_asc">売価 安い順</option>
+    <option value="price_desc">売価 高い順</option>
+    <option value="cost_asc">原価 安い順</option>
+  </select>
+</div>
+
+<div class="cats" id="cats"></div>
+<div class="count" id="count"></div>
+<div class="list" id="list"></div>
+
+<script>
+const DATA = [
+  {name:"サントリーシングルモルト山崎 NV",cat:"ジャパニーズ",cost:7000,vol:700,multi:5.0,price:1500,cask:"バーボン樽／シェリー樽",flavor:"洋梨・蜂蜜・バニラ。ほのかなスモーク",style:"ストレート・ロック",origin:"日本"},
+  {name:"サントリーシングルモルト山崎12年",cat:"ジャパニーズ",cost:15000,vol:700,multi:3.8,price:2500,cask:"バーボン樽／シェリー樽／ミズナラ樽",flavor:"完熟桃・チョコレート・ミズナラの伽羅香",style:"ストレート・加水少量",origin:"日本"},
+  {name:"サントリーウイスキー響 ジャパニーズハーモニー",cat:"ジャパニーズ",cost:7500,vol:700,multi:5.6,price:1800,cask:"バーボン樽／シェリー樽／ミズナラ樽（ブレンデッド）",flavor:"蜂蜜・オレンジピール・クリーミーな甘さ",style:"ストレート・ロック",origin:"日本"},
+  {name:"サントリーシングルモルト白州 NV",cat:"ジャパニーズ",cost:7000,vol:700,multi:5.0,price:1500,cask:"バーボン樽",flavor:"新緑・グレープフルーツ・軽やかなスモーク",style:"ハイボール・ロック",origin:"日本"},
+  {name:"サントリーシングルモルト白州12年",cat:"ジャパニーズ",cost:15000,vol:700,multi:3.8,price:2500,cask:"バーボン樽（一部シェリー樽）",flavor:"青リンゴ・ミント・スモーキーな余韻",style:"ロック・ハイボール",origin:"日本"},
+  {name:"サントリーウイスキー知多",cat:"ジャパニーズ",cost:5580,vol:700,multi:5.0,price:1200,cask:"バーボン樽（グレーン）",flavor:"軽やかな甘さ・バニラ・クリーン",style:"ハイボール",origin:"日本"},
+  {name:"ニッカ 竹鶴 ピュアモルト 43%",cat:"ジャパニーズ",cost:7000,vol:700,multi:5.0,price:1500,cask:"バーボン樽／シェリー樽",flavor:"ドライフルーツ・麦芽・スパイシーな余韻",style:"ストレート・ロック",origin:"日本"},
+  {name:"ニッカ シングルモルト宮城峡 NA",cat:"ジャパニーズ",cost:6000,vol:700,multi:5.8,price:1500,cask:"バーボン樽／シェリー樽",flavor:"リンゴ・メロン・なめらかな甘み",style:"ストレート・トワイスアップ",origin:"日本"},
+  {name:"ニッカ シングルモルト余市 NA",cat:"ジャパニーズ",cost:6000,vol:700,multi:5.8,price:1500,cask:"バーボン樽（石炭直火蒸留）",flavor:"潮気・ピート・力強い麦感",style:"ストレート・ロック",origin:"日本"},
+  {name:"日置 Hioki ブレンデッドウイスキー 40%（1.8L）",cat:"ジャパニーズ",cost:7500,vol:1800,multi:8.0,price:1000,cask:"バーボン樽（ブレンデッド）",flavor:"マイルドな甘み・バニラ・軽いモルト感",style:"ハイボール・水割り",origin:"日本"},
+  {name:"イチローズモルト モルト＆グレーン ホワイトラベル 46%",cat:"ジャパニーズ",cost:3850,vol:700,multi:6.0,price:1000,cask:"バーボン樽／シェリー樽（ブレンデッド）",flavor:"バニラ・蜂蜜・軽いフルーティーさ",style:"ストレート・ハイボール",origin:"日本"},
+  {name:"ブッシュミルズ",cat:"アイリッシュ",cost:1740,vol:700,multi:10.6,price:800,cask:"バーボン樽／シェリー樽",flavor:"スムース・軽いフルーツ・クリーン",style:"ストレート・ロック",origin:"アイルランド"},
+  {name:"ジェムソン カスクメイツ スタウトエディション",cat:"アイリッシュ",cost:2290,vol:700,multi:10.1,price:1000,cask:"バーボン樽→スタウトビール樽仕上げ",flavor:"チョコレート・コーヒー・フルーティーな甘さ",style:"ストレート・ロック",origin:"アイルランド"},
+  {name:"ジャックダニエル ブラック（黒）",cat:"アメリカン",cost:2370,vol:700,multi:8.8,price:900,cask:"新樽（チャーコールメローイング）",flavor:"バニラ・キャラメル・チャーコールの滑らかさ",style:"コーク割り・ロック",origin:"アメリカ"},
+  {name:"ワイルドターキー8年",cat:"アメリカン",cost:2900,vol:700,multi:7.2,price:900,cask:"新樽（アリゲーター・チャー）",flavor:"バーボン王道の甘み・スパイス・オーク",style:"ストレート・ロック",origin:"アメリカ"},
+  {name:"ブラントン",cat:"アメリカン",cost:11700,vol:750,multi:4.2,price:2000,cask:"新樽（シングルバレル）",flavor:"濃厚なバニラ・キャラメル・レーズン",style:"ストレート",origin:"アメリカ"},
+  {name:"I.W.ハーパー12年 43%",cat:"アメリカン",cost:7850,vol:750,multi:4.7,price:1500,cask:"新樽（12年熟成）",flavor:"蜂蜜・バニラ・オーク・穏やかなスパイス",style:"ストレート・ロック",origin:"アメリカ"},
+  {name:"シーバスリーガル12年 ミズナラスペシャル",cat:"スコッチ",cost:3700,vol:700,multi:6.3,price:1000,cask:"バーボン樽→ミズナラ樽仕上げ",flavor:"バニラ・蜂蜜・ミズナラの伽羅香",style:"ロック・ハイボール",origin:"スコットランド"},
+  {name:"バランタイン ファイネスト 40%",cat:"スコッチ",cost:1340,vol:700,multi:13.8,price:800,cask:"バーボン樽／シェリー樽（ブレンデッド）",flavor:"クリーミー・フルーティー・ライトスモーク",style:"ハイボール・水割り",origin:"スコットランド"},
+  {name:"ジョニーウォーカー ゴールドラベルリザーブ",cat:"スコッチ",cost:5000,vol:700,multi:6.0,price:1300,cask:"バーボン樽／シェリー樽（ブレンデッド）",flavor:"クリーミーな甘さ・蜂蜜・スパイシー",style:"ストレート・ロック",origin:"スコットランド"},
+  {name:"ジョニーウォーカー18年",cat:"スコッチ",cost:8800,vol:700,multi:5.3,price:2000,cask:"バーボン樽／シェリー樽（18年以上熟成）",flavor:"ドライフルーツ・スパイス・スモーキーな深み",style:"ストレート",origin:"スコットランド"},
+  {name:"タンカレー ロンドンドライジン 47%",cat:"ジン",cost:1570,vol:750,multi:12.6,price:800,cask:"—（非熟成）",flavor:"ジュニパー主体・クリスプ・スパイシー",style:"ジントニック・マティーニ",origin:"イギリス"},
+  {name:"タンカレーNo.10 47.3%",cat:"ジン",cost:3900,vol:750,multi:8.3,price:1300,cask:"—（非熟成）",flavor:"フレッシュシトラス・カモミール・上品なジュニパー",style:"マティーニ・ネグローニ",origin:"イギリス"},
+  {name:"ゴードン ロンドンドライジン 43%",cat:"ジン",cost:1330,vol:750,multi:15.0,price:800,cask:"—（非熟成）",flavor:"古典的ジュニパー・コリアンダー・爽快感",style:"ジントニック",origin:"イギリス"},
+  {name:"ヘンドリックスジン 44%",cat:"ジン",cost:4250,vol:700,multi:7.1,price:1300,cask:"—（非熟成）",flavor:"バラ・キュウリ・優雅な花の香り",style:"ジントニック（キュウリ添え）",origin:"スコットランド"},
+  {name:"アブソルートウォッカ 40%",cat:"ウォッカ",cost:1280,vol:750,multi:15.5,price:800,cask:"—（非熟成）",flavor:"クリーン・ニュートラル・微かな甘み",style:"ソーダ割り・カクテル",origin:"スウェーデン"},
+  {name:"グレイグース ポワール洋梨",cat:"ウォッカ",cost:3550,vol:700,multi:8.5,price:1300,cask:"—（非熟成・フレーバー）",flavor:"フレッシュ洋梨・フローラル・クリーン",style:"ソーダ割り・ロック",origin:"フランス"},
+  {name:"ロン サカパ センテナリオ23年",cat:"ラム",cost:4670,vol:750,multi:6.9,price:1300,cask:"シェリー・バーボン・ペドロヒメネス樽（ソレラ）",flavor:"バナナ・キャラメル・スパイス・チョコ",style:"ストレート・ロック",origin:"グアテマラ"},
+  {name:"バカルディ ホワイトラム スーペリオール",cat:"ラム",cost:1365,vol:750,multi:14.5,price:800,cask:"—（活性炭フィルター済）",flavor:"ライト・クリーン・微かな甘み",style:"モヒート・ダイキリ",origin:"プエルトリコ"},
+  {name:"セルバレイ チョコレートラム 35%",cat:"ラム",cost:4250,vol:750,multi:7.6,price:1300,cask:"バーボン樽（チョコレートフレーバー）",flavor:"濃厚チョコ・バニラ・スムース",style:"ストレート・デザートカクテル",origin:"トリニダード・トバゴ"},
+  {name:"セルバレイ ココナッツラム 30%",cat:"ラム",cost:4250,vol:750,multi:7.6,price:1300,cask:"—（ココナッツフレーバー）",flavor:"トロピカル・ヤシの甘み・スムース",style:"ピニャコラーダ・ソーダ割り",origin:"トリニダード・トバゴ"},
+  {name:"オルメカ テキーラ シルバー",cat:"テキーラ",cost:2400,vol:750,multi:8.3,price:800,cask:"—（非熟成）",flavor:"フレッシュアガベ・クリーン・ライト",style:"ショット・マルガリータ",origin:"メキシコ"},
+  {name:"オルメカ テキーラ レポサド",cat:"テキーラ",cost:2500,vol:750,multi:9.0,price:900,cask:"オーク樽（2〜12ヶ月熟成）",flavor:"アガベ＋バニラ・スモーク・スパイス",style:"ロック・ショット",origin:"メキシコ"},
+  {name:"パトロン テキーラ アニェホ",cat:"テキーラ",cost:8100,vol:750,multi:4.6,price:1500,cask:"アメリカンオーク樽（1年以上熟成）",flavor:"バニラ・キャラメル・オーク・上品なアガベ",style:"ストレート・ロック",origin:"メキシコ"},
+  {name:"ヘネシー VS",cat:"ブランデー",cost:3970,vol:700,multi:5.8,price:1000,cask:"リムーザンオーク樽",flavor:"フルーティー・バニラ・ライトウッド",style:"ストレート・ソーダ割り",origin:"フランス"},
+  {name:"ピスコ ポルトン モハール 43%",cat:"ブランデー",cost:6400,vol:750,multi:5.8,price:1500,cask:"—（非熟成・ペルー産）",flavor:"グレープ・フローラル・フレッシュ",style:"ピスコサワー",origin:"ペルー"},
+  {name:"クールドリヨン セレクション",cat:"ブランデー",cost:3300,vol:700,multi:7.0,price:1000,cask:"リムーザンオーク樽",flavor:"ドライフルーツ・バニラ・エレガント",style:"ストレート・ロック",origin:"フランス"},
+  {name:"ラフロイグ10年",cat:"スコッチ",cost:6220,vol:750,multi:6.0,price:1500,cask:"バーボン樽（ファーストフィル）",flavor:"濃厚なピート・ヨード・スモーク・海潮風",style:"ストレート・加水",origin:"スコットランド"},
+  {name:"グレンゴイン10年",cat:"スコッチ",cost:4930,vol:700,multi:6.1,price:1300,cask:"バーボン樽／シェリー樽（ノンピート）",flavor:"リンゴ・蜂蜜・ほのかなシェリー",style:"ストレート・トワイスアップ",origin:"スコットランド"},
+  {name:"アードベッグ10年",cat:"スコッチ",cost:5370,vol:700,multi:6.5,price:1500,cask:"バーボン樽（ファーストフィル）",flavor:"強烈ピート・タール・柑橘・塩辛さ",style:"ストレート・少量加水",origin:"スコットランド"},
+  {name:"オーヘントッシャン12年 40%",cat:"スコッチ",cost:4040,vol:700,multi:7.5,price:1300,cask:"バーボン樽（三回蒸留）",flavor:"軽快・レモン・バニラ・グラッシー",style:"ストレート・ハイボール",origin:"スコットランド"},
+  {name:"オールドプルトニー12年 40%",cat:"スコッチ",cost:4640,vol:700,multi:6.5,price:1300,cask:"バーボン樽（一部シェリー樽）",flavor:"潮気・バニラ・洋梨・ライトピート",style:"ストレート・ロック",origin:"スコットランド"},
+  {name:"カリラ12年",cat:"スコッチ",cost:6000,vol:700,multi:5.8,price:1500,cask:"バーボン樽（ファーストフィル）",flavor:"ピート・ヨード・甘いキャラメル・海風",style:"ストレート",origin:"スコットランド"},
+  {name:"グレンフィディック12年 スペシャルリザーブ",cat:"スコッチ",cost:4920,vol:700,multi:6.1,price:1300,cask:"バーボン樽／シェリー樽",flavor:"洋梨・リンゴ・クリーミー・フレッシュ",style:"ストレート・ハイボール",origin:"スコットランド"},
+  {name:"グレンモーレンジィ オリジナル12年 40%",cat:"スコッチ",cost:4700,vol:700,multi:6.4,price:1300,cask:"バーボン樽（ファーストフィル・超長首ポットスチル）",flavor:"桃・バニラ・フローラル・なめらか",style:"ストレート・ロック",origin:"スコットランド"},
+  {name:"ザ グレンリベット12年 ダブルオーク",cat:"スコッチ",cost:4360,vol:700,multi:6.9,price:1300,cask:"バーボン樽→アメリカンオーク樽仕上げ",flavor:"クリーミー・バニラ・フルーツ・甘いスパイス",style:"ストレート・ロック",origin:"スコットランド"},
+  {name:"ザ マッカラン12年",cat:"スコッチ",cost:11400,vol:700,multi:5.1,price:2500,cask:"シェリー樽（ファーストフィル・エクセレンスシリーズ）",flavor:"ドライフルーツ・オレンジピール・チョコ・バニラ",style:"ストレート",origin:"スコットランド"},
+  {name:"スモークヘッド アイラシングルモルト",cat:"スコッチ",cost:6250,vol:700,multi:5.6,price:1500,cask:"バーボン樽／シェリー樽（ブレンデッド）",flavor:"ヘビーピート・塩・スモーク・甘さの奥行き",style:"ストレート・ロック",origin:"スコットランド"},
+  {name:"タリスカー10年",cat:"スコッチ",cost:5220,vol:700,multi:5.8,price:1300,cask:"バーボン樽（ファーストフィル）",flavor:"胡椒スパイス・海塩・ピート・甘さ",style:"ストレート・加水",origin:"スコットランド"},
+  {name:"ブルックラディ ザ クラシックラディ10年",cat:"スコッチ",cost:5870,vol:700,multi:5.1,price:1300,cask:"バーボン樽（ノンピート）",flavor:"フローラル・シトラス・クリーン・バニラ",style:"ストレート・トワイスアップ",origin:"スコットランド"},
+  {name:"ボウモア12年",cat:"スコッチ",cost:5500,vol:700,multi:5.5,price:1300,cask:"バーボン樽→シェリー樽仕上げ",flavor:"ミドルピート・ヨード・チョコ・フルーティーさ",style:"ストレート・ロック",origin:"スコットランド"},
+  {name:"ポートシャーロット10年 50%",cat:"スコッチ",cost:6570,vol:700,multi:5.3,price:1500,cask:"バーボン樽／シェリー樽",flavor:"ヘビーピート・フルーツ・スパイス・濃縮感",style:"ストレート・少量加水",origin:"スコットランド"},
+  {name:"モンキーショルダー",cat:"スコッチ",cost:4080,vol:700,multi:7.4,price:1300,cask:"バーボン樽（ブレンデッドモルト）",flavor:"バニラ・蜂蜜・スパイシー・フルーティー",style:"ハイボール・カクテル",origin:"スコットランド"},
+  {name:"ラガヴーリン8年",cat:"スコッチ",cost:6900,vol:700,multi:5.0,price:1500,cask:"バーボン樽（ファーストフィル）",flavor:"濃厚ピート・タバコ・ドライフルーツ・甘み",style:"ストレート",origin:"スコットランド"},
+];
+
+const CAT_COLORS = {
+  "ジャパニーズ": {bg:"#EAF3DE",color:"#3B6D11",border:"#639922"},
+  "スコッチ":     {bg:"#E6F1FB",color:"#185FA5",border:"#378ADD"},
+  "アイリッシュ": {bg:"#E1F5EE",color:"#0F6E56",border:"#1D9E75"},
+  "アメリカン":   {bg:"#FAEEDA",color:"#854F0B",border:"#BA7517"},
+  "ジン":         {bg:"#EEEDFE",color:"#534AB7",border:"#7F77DD"},
+  "ウォッカ":     {bg:"#E8E8E6",color:"#444441",border:"#888780"},
+  "ラム":         {bg:"#FAECE7",color:"#993C1D",border:"#D85A30"},
+  "テキーラ":     {bg:"#FBEAF0",color:"#993556",border:"#D4537E"},
+  "ブランデー":   {bg:"#FFF8EC",color:"#633806",border:"#EF9F27"},
+};
+
+const CATS = ["すべて",...[...new Set(DATA.map(d=>d.cat))]];
+let activeCat = "すべて";
+let expanded = -1;
+
+function shotCost(d){ return Math.ceil((d.cost/d.vol)*30); }
+function costRate(d){ return ((shotCost(d)/d.price)*100).toFixed(1); }
+
+function initCats(){
+  const el = document.getElementById("cats");
+  CATS.forEach(c=>{
+    const b = document.createElement("button");
+    b.className = "cat-btn" + (c===activeCat?" active":"");
+    b.textContent = c;
+    b.onclick = ()=>{ activeCat=c; document.querySelectorAll(".cat-btn").forEach(x=>x.classList.remove("active")); b.classList.add("active"); expanded=-1; render(); };
+    el.appendChild(b);
+  });
+}
+
+function render(){
+  const q = document.getElementById("search").value.trim();
+  const sort = document.getElementById("sortSel").value;
+  let items = DATA.filter(d=>(activeCat==="すべて"||d.cat===activeCat)&&(q===""||d.name.includes(q)||d.flavor.includes(q)||d.style.includes(q)));
+  if(sort==="price_asc") items=[...items].sort((a,b)=>a.price-b.price);
+  if(sort==="price_desc") items=[...items].sort((a,b)=>b.price-a.price);
+  if(sort==="cost_asc") items=[...items].sort((a,b)=>shotCost(a)-shotCost(b));
+
+  document.getElementById("count").textContent = items.length + "件";
+  const list = document.getElementById("list");
+  list.innerHTML = "";
+
+  items.forEach((d,i)=>{
+    const cc = CAT_COLORS[d.cat]||CAT_COLORS["スコッチ"];
+    const sc = shotCost(d);
+    const cr = costRate(d);
+    const isOpen = expanded===i;
+
+    const card = document.createElement("div");
+    card.className = "card";
+
+    const head = document.createElement("div");
+    head.className = "card-head";
+    head.innerHTML = `
+      <span class="badge" style="background:${cc.bg};color:${cc.color};border:0.5px solid ${cc.border}">${d.cat}</span>
+      <span class="name">${d.name}</span>
+      <div class="prices">
+        <span class="price-cost">原価 <b>${sc.toLocaleString()}円</b></span>
+        <span class="price-sell">売価 <b>${d.price.toLocaleString()}円</b></span>
+      </div>
+      <span class="arrow">${isOpen?"▲":"▼"}</span>`;
+    head.onclick = ()=>{ expanded = isOpen ? -1 : i; render(); };
+
+    const det = document.createElement("div");
+    det.className = "detail" + (isOpen?" open":"");
+    det.innerHTML = `
+      <div class="detail-row"><div class="detail-label">産地</div><div class="detail-val">${d.origin}</div></div>
+      <div class="detail-row"><div class="detail-label">仕入金額</div><div class="detail-val">¥${d.cost.toLocaleString()} / ${d.vol}ml</div></div>
+      <div class="detail-row"><div class="detail-label">1ml原価</div><div class="detail-val">${(d.cost/d.vol).toFixed(3)}円</div></div>
+      <div class="detail-row"><div class="detail-label">1Shot原価（30ml）</div><div class="detail-val highlight">${sc.toLocaleString()}円</div></div>
+      <div class="detail-row"><div class="detail-label">売価</div><div class="detail-val highlight">${d.price.toLocaleString()}円</div></div>
+      <div class="detail-row"><div class="detail-label">原価率</div><div class="detail-val">${cr}%</div></div>
+      <div class="detail-row wide"><div class="detail-label">熟成樽</div><div class="detail-val">${d.cask}</div></div>
+      <div class="detail-row wide"><div class="detail-label">味わい</div><div class="detail-val">${d.flavor}</div></div>
+      <div class="detail-row wide"><div class="detail-label">おすすめスタイル</div><div class="detail-val">${d.style}</div></div>`;
+
+    card.appendChild(head);
+    card.appendChild(det);
+    list.appendChild(card);
+  });
+}
+
+initCats();
+render();
+</script>
+</body>
+</html>
